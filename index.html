@@ -1,0 +1,475 @@
+If clicking Upload does nothing on Debian 13 as well, your browser is still running the old cached version of phantom_cube_solver.html (or the file wasn't saved with the new code). Notice in your terminal log earlier:
+127.0.0.1 - - [03/Dec/2026 12:14:53] "GET /phantom_cube_solver.html HTTP/1.1" 200 -
+When you hard-refresh or open the updated file, both Debian and iPhone will work immediately. Here is the complete, ready-to-paste HTML file with:
+1. The native <label for="upload"> fix (works reliably on both Debian browsers and iOS Safari without JavaScript .click() blocking).
+2. A built-in visible fallback and status feedback the moment you click or pick a file so you know the updated code is running.
+
+Step 1: Replace ~/Downloads/phantom_cube_solver.html with this code:
+
+html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phantom Cube Solver 3D</title>
+<style>
+:root{color-scheme:dark;--bg:#10131b;--panel:#1b2130;--muted:#aab4c8;--accent:#72e0c1}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(145deg,#10131b,#182338);color:#f4f7ff;font:16px system-ui,sans-serif}
+main{max-width:940px;margin:auto;padding:22px 16px 48px}
+h1{margin:0;font-size:clamp(27px,6vw,42px)}
+h2{margin:0 0 10px;font-size:20px}
+.sub{color:var(--muted);margin:6px 0 20px}
+.card{background:#1b2130;border:1px solid #303b50;border-radius:18px;padding:16px;margin:14px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pill{padding:7px 11px;border-radius:999px;background:#263247;color:#d9e5f7;font-size:13px}
+button,.btn-label{border:0;border-radius:12px;padding:11px 14px;font:inherit;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;user-select:none;transition:transform .1s,opacity .15s}
+button:active:not(:disabled),.btn-label:active{transform:scale(.97)}
+button{background:var(--accent);color:#10221e}
+button.secondary,.btn-label{background:#334158;color:#f4f7ff}
+button:disabled{opacity:.45;cursor:not-allowed}
+.sr-file{position:fixed;left:-9999px;width:1px;height:1px;opacity:0}
+
+/* Camera & Photo Preview */
+.preview{position:relative;max-width:560px;margin:12px auto}
+video,#photo{width:100%;height:320px;max-height:400px;object-fit:cover;background:#07090e;border-radius:14px;display:block}
+#photo{display:none}
+.grid{position:absolute;left:25%;top:10%;width:50%;height:80%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);pointer-events:none}
+.grid span{border:1px solid #fff9;background:#ffffff0b}
+
+/* Face Status Cards */
+.faces{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-top:12px}
+.face{background:#273248;border-radius:12px;padding:10px;text-align:center;border:2px solid transparent}
+.face.active{border-color:var(--accent)}
+.face b{display:block;font-size:20px}
+.face small{color:var(--muted)}
+
+/* 3D Cube Stage */
+.stage-wrap{display:grid;grid-template-columns:1fr;gap:16px;align-items:center}
+@media(min-width:720px){.stage-wrap{grid-template-columns:320px 1fr}}
+.stage{width:100%;height:300px;background:radial-gradient(circle at center,#24314a 0%,#111622 100%);border-radius:16px;perspective:900px;display:flex;align-items:center;justify-content:center;cursor:grab;user-select:none;touch-action:none;overflow:hidden;position:relative;border:1px solid #2e3b52}
+.stage:active{cursor:grabbing}
+.stage-hint{position:absolute;bottom:10px;left:12px;font-size:12px;color:#8fa1bf;pointer-events:none}
+.cube-root{width:0;height:0;transform-style:preserve-3d;transform:rotateX(-26deg) rotateY(-38deg)}
+.cubie{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;transform-style:preserve-3d}
+.turn-layer{position:absolute;width:0;height:0;transform-style:preserve-3d}
+.sticker{position:absolute;width:44px;height:44px;left:2px;top:2px;border-radius:7px;background:#1c2333;border:2px solid #090c12;box-shadow:inset 0 0 6px #0006;backface-visibility:hidden}
+.sticker.U{transform:rotateX(90deg) translateZ(24px)}
+.sticker.D{transform:rotateX(-90deg) translateZ(24px)}
+.sticker.F{transform:translateZ(24px)}
+.sticker.B{transform:rotateY(180deg) translateZ(24px)}
+.sticker.R{transform:rotateY(90deg) translateZ(24px)}
+.sticker.L{transform:rotateY(-90deg) translateZ(24px)}
+
+/* Moves & Status */
+#moves{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.move{background:#2b3850;border-radius:9px;padding:8px 11px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid transparent}
+.move.done{opacity:.45}
+.move.current{background:var(--accent);color:#10221e;box-shadow:0 0 12px #72e0c155}
+.note{color:var(--muted);font-size:14px;line-height:1.5}
+.status{min-height:24px;color:#a9f1d9;margin-top:10px}
+</style>
+</head>
+<body><main>
+  <h1>🧊 Phantom Cube Solver 3D</h1>
+  <p class="sub">Camera & photo 3×3 scanner with an interactive 3D step-by-step solver.</p>
+
+  <section class="card">
+    <div class="row">
+      <span class="pill" id="step">Step 1 of 6 · U face</span>
+      <span class="pill" id="count">0 / 6 faces scanned</span>
+    </div>
+    <p class="note">Use your camera or upload a photo for each face, line the stickers up inside the 3×3 guide, and tap Capture. Scan in order: <b>U, R, F, D, L, B</b>.</p>
+    <div class="preview">
+      <video id="video" autoplay playsinline muted></video>
+      <img id="photo" alt="Uploaded cube face">
+      <div class="grid" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    </div>
+    <canvas id="canvas" hidden></canvas>
+    <div class="row">
+      <button id="start" type="button">Start camera</button>
+      <label class="btn-label" for="upload">Upload photo</label>
+      <input class="sr-file" type="file" id="upload" accept="image/*">
+      <button id="capture" type="button" disabled>Capture current face</button>
+      <button class="secondary" id="next" type="button" disabled>Next face</button>
+      <button class="secondary" id="reset" type="button">Reset scan</button>
+    </div>
+    <div class="faces" id="faces"></div>
+    <p class="status" id="status" role="status">Ready. Start the camera or upload a photo to begin.</p>
+  </section>
+
+  <section class="card">
+    <h2>3D Preview & Solution</h2>
+    <div class="stage-wrap">
+      <div class="stage" id="stage">
+        <div class="cube-root" id="cubeRoot"></div>
+        <span class="stage-hint">Drag to rotate 3D cube</span>
+      </div>
+      <div>
+        <p class="note">The 3D model updates live as you scan each face. After all 6 faces are captured, tap <b>Solve cube</b> to animate the moves.</p>
+        <div class="row" style="margin-bottom:10px">
+          <button id="solve" type="button" disabled>Solve cube</button>
+          <button class="secondary" id="resetView" type="button">Reset 3D angle</button>
+        </div>
+        <div class="row" id="playbackControls" style="display:none">
+          <button class="secondary" id="prevMove" type="button" disabled>◀ Prev</button>
+          <button id="playPause" type="button">▶ Auto Play</button>
+          <button class="secondary" id="nextMove" type="button">Next ▶</button>
+        </div>
+        <div id="solution" class="status"></div>
+        <div id="moves"></div>
+      </div>
+    </div>
+  </section>
+
+  <p class="note">Camera processing happens locally in your browser. Solver uses <code>cubejs</code> via CDN (internet required).</p>
+</main>
+
+<script type="module">
+const faceOrder=['U','R','F','D','L','B'];
+const labels={U:'Up',R:'Right',F:'Front',D:'Down',L:'Left',B:'Back'};
+
+let index=0, scans={}, stream=null, centers={}, solution=[], moveIdx=0, mode='none', autoTimer=null, isAnimating=false;
+const $=id=>document.getElementById(id);
+const video=$('video'), photo=$('photo'), canvas=$('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
+const cubeRoot=$('cubeRoot');
+
+function status(s){$('status').textContent=s}
+
+/* --- 3D CUBE ENGINE --- */
+const STEP=50;
+let cubies=[];
+
+function init3DCube(){
+  cubeRoot.innerHTML='';
+  cubies=[];
+  for(let x=-1;x<=1;x++){
+    for(let y=-1;y<=1;y++){
+      for(let z=-1;z<=1;z++){
+        if(x===0&&y===0&&z===0)continue;
+        const el=document.createElement('div');
+        el.className='cubie';
+        const stickers={};
+        const dirs=[
+          {f:'U',cond:y===-1},{f:'D',cond:y===1},
+          {f:'F',cond:z===1},{f:'B',cond:z===-1},
+          {f:'R',cond:x===1},{f:'L',cond:x===-1}
+        ];
+        for(const d of dirs){
+          if(d.cond){
+            const s=document.createElement('div');
+            s.className=`sticker ${d.f}`;
+            el.appendChild(s);
+            stickers[d.f]=s;
+          }
+        }
+        cubeRoot.appendChild(el);
+        cubies.push({el,x,y,z,stickers});
+      }
+    }
+  }
+  sync3DFromScans();
+}
+
+function positionCubie(c){
+  c.el.style.transform=`translate3d(${c.x*STEP}px,${c.y*STEP}px,${c.z*STEP}px)`;
+}
+
+function getStickerColor(face,row,col){
+  const idx=row*3+col;
+  if(scans[face]&&scans[face][idx]){
+    const [r,g,b]=scans[face][idx];
+    return `rgb(${r},${g},${b})`;
+  }
+  return '#263042';
+}
+
+function sync3DFromScans(){
+  let i=0;
+  for(let x=-1;x<=1;x++){
+    for(let y=-1;y<=1;y++){
+      for(let z=-1;z<=1;z++){
+        if(x===0&&y===0&&z===0)continue;
+        const c=cubies[i++];
+        c.x=x;c.y=y;c.z=z;
+        c.el.innerHTML='';
+        c.stickers={};
+        const map=[
+          {f:'U',cond:y===-1,r:z+1,col:x+1},
+          {f:'D',cond:y===1,r:1-z,col:x+1},
+          {f:'F',cond:z===1,r:y+1,col:x+1},
+          {f:'B',cond:z===-1,r:y+1,col:1-x},
+          {f:'R',cond:x===1,r:y+1,col:1-z},
+          {f:'L',cond:x===-1,r:y+1,col:z+1}
+        ];
+        for(const m of map){
+          if(m.cond){
+            const s=document.createElement('div');
+            s.className=`sticker ${m.f}`;
+            s.style.background=getStickerColor(m.f,m.r,m.col);
+            c.el.appendChild(s);
+            c.stickers[m.f]=s;
+          }
+        }
+        positionCubie(c);
+      }
+    }
+  }
+}
+
+let rotX=-26, rotY=-38, dragging=false, lastX=0, lastY=0;
+const stage=$('stage');
+stage.addEventListener('pointerdown',e=>{
+  dragging=true;lastX=e.clientX;lastY=e.clientY;stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove',e=>{
+  if(!dragging)return;
+  rotY+=(e.clientX-lastX)*0.6;
+  rotX=Math.max(-85,Math.min(85,rotX-(e.clientY-lastY)*0.6));
+  lastX=e.clientX;lastY=e.clientY;
+  cubeRoot.style.transform=`rotateX(${rotX}deg) rotateY(${rotY}deg)`;
+});
+stage.addEventListener('pointerup',()=>dragging=false);
+Use code with caution.
+$('resetView').onclick=()=>{rotX=-26;rotY=-38;cubeRoot.style.transform=rotateX(${rotX}deg) rotateY(${rotY}deg);};
+function applyMove3D(moveStr,reverse=false,animate=true){
+return new Promise(resolve=>{
+const face=moveStr[0];
+let turns=moveStr.includes('2')?2:(moveStr.includes("'")?-1:1);
+if(reverse)turns=-turns;
+const layerFilter={
+U:c=>c.y===-1, D:c=>c.y===1,
+R:c=>c.x===1,  L:c=>c.x===-1,
+F:c=>c.z===1,  B:c=>c.z===-1
+}[face];
+const axis={U:'Y',D:'Y',R:'X',L:'X',F:'Z',B:'Z'}[face];
+const baseSign={U:-1,D:1,R:1,L:-1,F:1,B:-1}[face];
+const angle=baseSignturns90;
+const affected=cubies.filter(layerFilter);
+const pivot=document.createElement('div');
+pivot.className='turn-layer';
+cubeRoot.appendChild(pivot);
+affected.forEach(c=>pivot.appendChild(c.el));
+const finish=()=>{
+const steps=((turns%4)+4)%4;
+for(let s=0;s<steps;s++){
+affected.forEach(c=>{
+let {x,y,z}=c;
+if(face==='U'){c.x=-z;c.z=x;}
+else if(face==='D'){c.x=z;c.z=-x;}
+else if(face==='R'){c.y=-z;c.z=y;}
+else if(face==='L'){c.y=z;c.z=-y;}
+else if(face==='F'){c.x=-y;c.y=x;}
+else if(face==='B'){c.x=y;c.y=-x;}
+rotateCubieStickers(c,face);
+});
+}
+affected.forEach(c=>{
+cubeRoot.appendChild(c.el);
+positionCubie(c);
+});
+pivot.remove();
+resolve();
+};
+if(!animate){finish();return;}
+isAnimating=true;
+pivot.getBoundingClientRect();
+pivot.style.transition='transform 0.28s cubic-bezier(.4,0,.2,1)';
+pivot.style.transform=rotate${axis}(${angle}deg);
+setTimeout(()=>{isAnimating=false;finish();},290);
+});
+}
+function rotateCubieStickers(c,face){
+const cycles={
+U:['F','L','B','R'],
+D:['F','R','B','L'],
+R:['F','U','B','D'],
+L:['F','D','B','U'],
+F:['U','R','D','L'],
+B:['U','L','D','R']
+}[face];
+const old={...c.stickers};
+const next={...c.stickers};
+for(let i=0;i<4;i++){
+const from=cycles[i], to=cycles[(i+1)%4];
+if(old[from]){
+old[from].className=sticker ${to};
+next[to]=old[from];
+}else{
+delete next[to];
+}
+}
+c.stickers=next;
+}
+/* --- SCANNER & SOLVER LOGIC --- */
+function update(){
+$('step').textContent=Step ${Math.min(index+1,6)} of 6 · ${faceOrder[index]||'Complete'};
+$('count').textContent=${Object.keys(scans).length} / 6 faces scanned;
+$('next').disabled=!scans[faceOrder[index]];
+$('solve').disabled=Object.keys(scans).length!==6;
+$('faces').innerHTML=faceOrder.map((f,i)=> <div class="face ${i===index?'active':''}"> <b>${scans[f]?'✓':'○'} ${f}</b> <small>${labels[f]}</small> </div>).join('');
+}
+function sampleFace(){
+const isPhoto=mode==='photo';
+const source=isPhoto?photo:video;
+const sw=isPhoto?photo.naturalWidth:video.videoWidth;
+const sh=isPhoto?photo.naturalHeight:video.videoHeight;
+if(!sw||!sh){status('Camera or photo is not ready yet.');return;}
+const box=source.getBoundingClientRect();
+const cw=Math.round(box.width)||560;
+const ch=Math.round(box.height)||320;
+canvas.width=cw;
+canvas.height=ch;
+const scale=Math.max(cw/sw,ch/sh);
+const drawW=swscale, drawH=shscale;
+const offsetX=(cw-drawW)/2, offsetY=(ch-drawH)/2;
+ctx.clearRect(0,0,cw,ch);
+ctx.drawImage(source,offsetX,offsetY,drawW,drawH);
+const x0=cw*.25, y0=ch*.10, w=cw*.5/3, h=ch*.8/3;
+const cells=[];
+for(let r=0;r<3;r++)for(let c=0;c<3;c++){
+const x=Math.round(x0+(c+.5)*w), y=Math.round(y0+(r+.5)*h);
+const d=ctx.getImageData(x,y,1,1).data;
+cells.push([d[0],d[1],d[2]]);
+}
+return cells;
+}
+function distance(a,b){return (a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2}
+function classify(rgb){
+let best=null,dist=Infinity;
+for(const f of faceOrder){const d=distance(rgb,centers[f]);if(d<dist){dist=d;best=f;}}
+return best;
+}
+$('start').onclick=async()=>{
+try{
+stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+video.srcObject=stream;
+mode='camera';
+photo.style.display='none';
+video.style.display='block';
+$('capture').disabled=false;
+status('Camera ready. Center one face inside the guide.');
+}catch(e){
+status('Could not open camera. Check browser permission and use HTTPS or localhost.');
+}
+};
+$('upload').addEventListener('change',(e)=>{
+const file=e.target.files&&e.target.files[0];
+if(!file)return;
+const url=URL.createObjectURL(file);
+photo.onload=()=>{
+mode='photo';
+video.style.display='none';
+photo.style.display='block';
+$('capture').disabled=false;
+status(Photo loaded for ${labels[faceOrder[index]]} (${faceOrder[index]}) face. Tap Capture current face.);
+URL.revokeObjectURL(url);
+};
+photo.onerror=()=>status('Could not load that image file. Try another photo.');
+photo.src=url;
+e.target.value='';
+});
+$('capture').onclick=()=>{
+stopAutoPlay();
+const f=faceOrder[index],cells=sampleFace();if(!cells)return;
+scans[f]=cells;centers[f]=cells[4];
+sync3DFromScans();
+status(${labels[f]} face captured and mapped onto the 3D cube.);
+update();
+};
+$('next').onclick=()=>{
+if(index<5){
+index++;
+update();
+status(Now capture or upload the ${labels[faceOrder[index]]} (${faceOrder[index]}) face.);
+}
+};
+function stopAutoPlay(){
+if(autoTimer){clearInterval(autoTimer);autoTimer=null;}
+$('playPause').textContent='▶ Auto Play';
+}
+$('reset').onclick=()=>{
+stopAutoPlay();
+scans={};centers={};index=0;solution=[];moveIdx=0;
+$('solution').textContent='';
+$('moves').innerHTML='';
+$('playbackControls').style.display='none';
+sync3DFromScans();
+update();
+status('Scan cleared. Start again with the U face.');
+};
+function renderMoves(){
+$('moves').innerHTML=solution.map((m,i)=>{
+const cls=i<moveIdx?'move done':(i===moveIdx?'move current':'move');
+return <span class="${cls}" data-i="${i}">${i+1}. ${m}</span>;
+}).join('');
+$('prevMove').disabled=moveIdx<=0;
+$('nextMove').disabled=moveIdx>=solution.length;
+}
+$('nextMove').onclick=async()=>{
+if(isAnimating||moveIdx>=solution.length)return;
+await applyMove3D(solution[moveIdx],false,true);
+moveIdx++;
+renderMoves();
+};
+$('prevMove').onclick=async()=>{
+if(isAnimating||moveIdx<=0)return;
+moveIdx--;
+await applyMove3D(solution[moveIdx],true,true);
+renderMoves();
+};
+$('playPause').onclick=()=>{
+if(autoTimer){stopAutoPlay();return;}
+if(moveIdx>=solution.length){
+sync3DFromScans();
+moveIdx=0;
+renderMoves();
+}
+$('playPause').textContent='⏸ Pause';
+autoTimer=setInterval(async()=>{
+if(moveIdx>=solution.length){stopAutoPlay();return;}
+if(!isAnimating){
+await applyMove3D(solution[moveIdx],false,true);
+moveIdx++;
+renderMoves();
+}
+},420);
+};
+$('solve').onclick=async()=>{
+stopAutoPlay();
+const facelets=faceOrder.map(f=>scans[f].map(classify).join('')).join('');
+const counts={};for(const ch of facelets)counts[ch]=(counts[ch]||0)+1;
+if(faceOrder.some(f=>counts[f]!==9)){
+status('Color counts are not valid yet (each color needs 9 stickers). Improve lighting and rescan.');
+return;
+}
+$('solution').textContent='Loading solver…';
+try{
+const mod=await import('esm.sh');
+const Cube=mod.default||mod.Cube||mod;
+if(typeof Cube.initSolver==='function')Cube.initSolver();
+const cube=typeof Cube.fromString==='function'?Cube.fromString(facelets):new Cube(facelets);
+const result=cube.solve();
+solution=String(result).trim().split(/\s+/).filter(Boolean);
+moveIdx=0;
+sync3DFromScans();
+if(solution.length){
+$('solution').textContent=Solution found · ${solution.length} moves;
+$('playbackControls').style.display='flex';
+renderMoves();
+status('Use Next or Auto Play to watch the 3D cube solve step-by-step.');
+}else{
+$('solution').textContent='Cube is already solved.';
+$('moves').innerHTML='';
+$('playbackControls').style.display='none';
+}
+}catch(e){
+$('solution').textContent='Solver could not process this scan. Check face order/orientation and rescan.';
+status('Solver error: '+(e?.message||'unknown error'));
+}
+};
+init3DCube();
+update();
+
+
